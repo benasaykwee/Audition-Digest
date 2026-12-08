@@ -337,14 +337,22 @@ def classify_batch(client, batch, start_index):
         for i, item in enumerate(batch)
     )
 
+    # Model changed 2026-12-08: claude-sonnet-4-5 was retired on 2026-11-30 and
+    # the Dec 6 run died on a 404. The current Sonnet thinks before it answers,
+    # so the reply can open with a thinking block: read the text blocks, never
+    # content[0]. max_tokens is doubled because thinking spends from it too.
     response = client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=8192,
+        model="claude-sonnet-5-5",
+        max_tokens=16000,
         system=CLASSIFIER_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": numbered}],
     )
 
-    raw = response.content[0].text.strip()
+    raw = "".join(b.text for b in response.content if b.type == "text").strip()
+    if not raw:
+        log(f"Classifier returned no text for batch starting at {start_index}. "
+            f"stop_reason: {response.stop_reason!r}")
+        raise RuntimeError("classifier returned no text")
     import json
     try:
         decisions = json.loads(raw)
